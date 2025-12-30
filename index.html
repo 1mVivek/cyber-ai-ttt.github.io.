@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber AI Tic Tac Toe</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600&display=swap');
+
+*{margin:0;padding:0;box-sizing:border-box}
+
+body{
+  background:radial-gradient(circle,#0f0c29,#050014);
+  font-family:'Orbitron',sans-serif;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  color:#0ff;
+}
+
+.container{width:360px}
+
+.game{
+  background:#050014;
+  border:2px solid #0ff;
+  box-shadow:0 0 30px #0ff;
+  padding:18px;
+  border-radius:18px;
+  text-align:center;
+}
+
+h1{
+  color:#ff00ff;
+  text-shadow:0 0 20px #ff00ff;
+  margin-bottom:10px;
+}
+
+.board{
+  position:relative;
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+}
+
+.cell{
+  height:95px;
+  background:#000;
+  border:2px solid #0ff;
+  border-radius:12px;
+  font-size:2.4em;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  box-shadow:0 0 10px #0ff;
+}
+
+.cell.X{color:#ff00ff;text-shadow:0 0 14px #ff00ff}
+.cell.O{color:#00ffff;text-shadow:0 0 14px #00ffff}
+
+.cell.heat{
+  background:rgba(255,0,255,var(--h));
+}
+
+.laser{
+  position:absolute;
+  height:6px;
+  background:linear-gradient(90deg,#ff00ff,#00ffff);
+  box-shadow:0 0 25px #ff00ff;
+  transform-origin:left center;
+}
+
+button{
+  margin-top:12px;
+  padding:10px 22px;
+  border:none;
+  border-radius:25px;
+  background:linear-gradient(135deg,#ff00ff,#00ffff);
+  font-family:inherit;
+  cursor:pointer;
+}
+
+.msg{margin-top:8px;font-size:0.85em}
+
+/* DASHBOARD */
+.dashboard{
+  margin-top:15px;
+  background:#020012;
+  border:2px solid #ff00ff;
+  border-radius:14px;
+  padding:12px;
+  box-shadow:0 0 25px #ff00ff;
+}
+
+.dashboard h2{
+  font-size:0.9em;
+  margin-bottom:8px;
+  color:#00ffff;
+}
+
+.stats{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  font-size:0.75em;
+}
+
+.stats span{color:#ff00ff}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="game">
+    <h1>CYBER AI TTT</h1>
+    <div class="board"></div>
+    <button>REBOOT</button>
+    <div class="msg"></div>
+  </div>
+
+  <div class="dashboard">
+    <h2>📊 MATCH ANALYSIS</h2>
+    <div class="stats">
+      <div>Games: <span id="games">0</span></div>
+      <div>Your Wins: <span id="pWins">0</span></div>
+      <div>AI Wins: <span id="aWins">0</span></div>
+      <div>Draws: <span id="draws">0</span></div>
+      <div>Win Rate: <span id="winrate">0%</span></div>
+      <div>Loss Streak: <span id="streak">0</span></div>
+      <div>Your Fav Cell: <span id="favCell">-</span></div>
+      <div>AI Counter: <span id="counterCell">-</span></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ===== AUDIO ===== */
+const ctx=new (window.AudioContext||window.webkitAudioContext)();
+const beep=(f,d)=>{const o=ctx.createOscillator(),g=ctx.createGain();
+o.frequency.value=f;o.connect(g);g.connect(ctx.destination);
+g.gain.value=0.1;o.start();setTimeout(()=>o.stop(),d);};
+
+/* ===== ELEMENTS ===== */
+const boardDiv=document.querySelector(".board");
+const msg=document.querySelector(".msg");
+const btn=document.querySelector("button");
+
+const g=id=>document.getElementById(id);
+const gamesEl=g("games"),pWinsEl=g("pWins"),aWinsEl=g("aWins"),
+drawsEl=g("draws"),winrateEl=g("winrate"),
+streakEl=g("streak"),favCellEl=g("favCell"),counterCellEl=g("counterCell");
+
+/* ===== STATE ===== */
+let board=Array(9).fill("");
+let gameOver=false;
+
+let stats=JSON.parse(localStorage.getItem("stats"))||{
+ games:0,pWins:0,aWins:0,draws:0,lossStreak:0
+};
+let heat=JSON.parse(localStorage.getItem("heat"))||Array(9).fill(0);
+
+/* ===== BOARD ===== */
+for(let i=0;i<9;i++){
+ const d=document.createElement("div");
+ d.className="cell";
+ d.onclick=()=>playerMove(i,d);
+ boardDiv.appendChild(d);
+}
+const cells=[...document.querySelectorAll(".cell")];
+
+/* ===== WIN ===== */
+const lines=[
+ [0,1,2],[3,4,5],[6,7,8],
+ [0,3,6],[1,4,7],[2,5,8],
+ [0,4,8],[2,4,6]
+];
+const winner=b=>{
+ for(let l of lines)
+  if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[0]]===b[l[2]])return l;
+ return null;
+};
+
+/* ===== MINIMAX (UNBEATABLE) ===== */
+function minimax(b,isMax){
+ const w=winner(b);
+ if(w)return b[w[0]]==="O"?10:-10;
+ if(!b.includes(""))return 0;
+ let best=isMax?-1e9:1e9;
+ for(let i=0;i<9;i++)if(!b[i]){
+  b[i]=isMax?"O":"X";
+  best=isMax?Math.max(best,minimax(b,false))
+            :Math.min(best,minimax(b,true));
+  b[i]="";
+ }
+ return best;
+}
+
+/* ===== AI MOVE ===== */
+function aiMove(){
+ let best=-1e9,move=0;
+ for(let i=0;i<9;i++)if(!board[i]){
+  board[i]="O";
+  let base=minimax(board,false);
+  let score=base===10?10:base+(heat[i]*0.3);
+  board[i]="";
+  if(score>best){best=score;move=i;}
+ }
+ board[move]="O";
+ cells[move].textContent="O";
+ cells[move].classList.add("O");
+}
+
+/* ===== LASER ===== */
+function drawLaser(w){
+ const br=boardDiv.getBoundingClientRect();
+ const r1=cells[w[0]].getBoundingClientRect();
+ const r2=cells[w[2]].getBoundingClientRect();
+ const x1=r1.left+r1.width/2-br.left;
+ const y1=r1.top+r1.height/2-br.top;
+ const x2=r2.left+r2.width/2-br.left;
+ const y2=r2.top+r2.height/2-br.top;
+ const l=document.createElement("div");
+ l.className="laser";
+ l.style.width=Math.hypot(x2-x1,y2-y1)+"px";
+ l.style.left=x1+"px";
+ l.style.top=y1+"px";
+ l.style.transform=`rotate(${Math.atan2(y2-y1,x2-x1)}rad)`;
+ boardDiv.appendChild(l);
+}
+
+/* ===== PLAYER ===== */
+function playerMove(i,c){
+ if(gameOver||board[i])return;
+ beep(600,80);
+ board[i]="X";
+ c.textContent="X";
+ c.classList.add("X");
+ heat[i]++;
+ let w=winner(board);
+ if(w){end(true,w);return;}
+ if(!board.includes("")){end(null);return;}
+ aiMove();
+ w=winner(board);
+ if(w){end(false,w);}
+ else if(!board.includes("")){end(null);}
+}
+
+/* ===== END ===== */
+function end(playerWin,w){
+ gameOver=true;
+ stats.games++;
+ if(playerWin===true){
+  stats.pWins++;stats.lossStreak=0;
+  msg.textContent="IMPOSSIBLE… YOU WON?";
+ }else if(playerWin===false){
+  stats.aWins++;stats.lossStreak++;
+  msg.textContent="AI DOMINANCE ABSOLUTE 🤖";
+ }else{
+  stats.draws++;msg.textContent="DRAW 😐";
+ }
+ if(w){drawLaser(w);beep(1200,250)}
+ else beep(300,200);
+
+ localStorage.setItem("stats",JSON.stringify(stats));
+ localStorage.setItem("heat",JSON.stringify(heat));
+ updateDashboard();
+}
+
+/* ===== DASHBOARD ===== */
+function updateDashboard(){
+ gamesEl.textContent=stats.games;
+ pWinsEl.textContent=stats.pWins;
+ aWinsEl.textContent=stats.aWins;
+ drawsEl.textContent=stats.draws;
+ streakEl.textContent=stats.lossStreak;
+ winrateEl.textContent=((stats.pWins/stats.games)*100||0).toFixed(1)+"%";
+
+ let fav=heat.indexOf(Math.max(...heat));
+ favCellEl.textContent=fav;
+
+ let counter="-";
+ for(let l of lines){
+  if(l.includes(fav)){
+   counter=l.find(c=>c!==fav);
+   break;
+  }
+ }
+ counterCellEl.textContent=counter;
+
+ const max=Math.max(...heat,1);
+ cells.forEach((c,i)=>{
+  if(board[i]===""){
+   c.style.setProperty("--h",(heat[i]/max).toFixed(2));
+   c.classList.add("heat");
+  }
+ });
+}
+
+/* ===== RESET ===== */
+btn.onclick=()=>{
+ beep(900,150);
+ board.fill("");gameOver=false;
+ document.querySelectorAll(".laser").forEach(l=>{
+  l.style.animation="none";l.remove();
+ });
+ cells.forEach(c=>{
+  c.textContent="";
+  c.className="cell";
+ });
+ msg.textContent="SYSTEM READY 🧬";
+};
+
+updateDashboard();
+</script>
+</body>
+</html>
